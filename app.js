@@ -13,8 +13,6 @@ import workflowRouter from './routes/workflow.routes.js';
 
 const app = express();
 app.set('trust proxy', 1);
-app.set('trust proxy', 1);
-app.set('trust proxy', 1);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Serve the frontend before Arcjet so page assets don't use up the API rate limit.
