@@ -4,6 +4,8 @@ import { serve } from '@upstash/workflow/express';
 import { sendReminderEmail } from '../utils/send-template.js';
 
 const REMINDERS = [7, 5, 2, 1];
+// QStash's free plan allows sleeps of up to 7 days, so longer waits are split into shorter ones.
+const MAX_SLEEP_DAYS = 6;
 
 export const sendReminders = serve(async (context) => {
     const { subscriptionId } = context.requestPayload;
@@ -13,8 +15,13 @@ export const sendReminders = serve(async (context) => {
         return;
     }
 
+    // QStash re-runs this function from the top after every step, and the steps must come out the same
+    // each time. So compare dates with this saved start time, never with the current time.
+    const startedAt = dayjs(await context.run('get-start-time', async () => Date.now()));
+    let wakeTime = startedAt;
+
     const renewalDate = dayjs(subscription.renewalDate);
-    if (renewalDate.isBefore(dayjs())) {
+    if (renewalDate.isBefore(startedAt)) {
         console.log(`Renewal date has passed for subscription ${subscriptionId}, stopping workflow`);
         return;
     }
@@ -22,8 +29,9 @@ export const sendReminders = serve(async (context) => {
     for (const daysBefore of REMINDERS) {
         const reminderDate = renewalDate.subtract(daysBefore, 'day');
 
-        if (reminderDate.isAfter(dayjs())) {
-            await sleepUntilReminder(context, `${daysBefore}-day`, reminderDate);
+        if (reminderDate.isAfter(startedAt)) {
+            await sleepUntilReminder(context, `${daysBefore}-day`, wakeTime, reminderDate);
+            wakeTime = reminderDate;
 
             // The subscription may have been cancelled, deleted or re-dated while this run was asleep.
             const current = await context.run(`recheck-${daysBefore}-day`, async () => {
@@ -46,8 +54,13 @@ const fetchSubscription = async (context, subscriptionId) => {
     });
 };
 
-const sleepUntilReminder = async (context, label, date) => {
+const sleepUntilReminder = async (context, label, from, date) => {
     console.log(`Sleeping until ${label} reminder for subscription ${context.requestPayload.subscriptionId}`);
+    let next = from.add(MAX_SLEEP_DAYS, 'day');
+    for (let part = 1; next.isBefore(date); part++) {
+        await context.sleepUntil(`${label}-wait-${part}`, next.toDate());
+        next = next.add(MAX_SLEEP_DAYS, 'day');
+    }
     await context.sleepUntil(`${label}-reminder`, date.toDate());
 };
 
