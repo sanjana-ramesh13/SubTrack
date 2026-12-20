@@ -14,7 +14,7 @@
     "cookie-parser": "~1.4.4",
     "dayjs": "^1.11.23",
     "dotenv": "^18.0.10",
-    "express": "~4.16.1",
+    "express": "~4.22.3",
     "jsonwebtoken": "^9.0.3",
     "mongodb": "^7.10.1",
     "mongoose": "^9.13.6"
