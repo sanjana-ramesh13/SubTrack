@@ -1,0 +1,165 @@
+# SubTrack
+
+SubTrack records your subscriptions and emails you 7, 5, 2 and 1 days before each renewal.
+
+**Live site:** https://subtrack-ed68.onrender.com
+
+## Features
+
+- Create an account, sign in, and reset a forgotten password by email
+- Add, edit, cancel, reactivate and delete subscriptions
+- See subscriptions in an overview, a list and a calendar
+- Get reminder emails before each renewal
+- Renewal dates move to the next period by themselves the day after a renewal
+
+## Architecture
+
+One Node.js process serves both the web pages and the API. There is no build step and no frontend framework.
+
+```mermaid
+flowchart LR
+    browser["Browser<br/>Plain HTML, CSS, JS"] <--> server["Express server on Render<br/>Web pages, JSON API,<br/>reminder workflow, catch-up"]
+    server --> arcjet["Arcjet<br/>Limits request rate"]
+    server <--> mongo["MongoDB Atlas<br/>Users, subscriptions"]
+    server <--> qstash["Upstash QStash<br/>Wakes the reminders"]
+    server --> brevo["Brevo<br/>Delivers the emails"]
+```
+
+| Folder or file | What it holds |
+| --- | --- |
+| `app.js` | Starts the server and connects the middleware and routes |
+| `routes/` | Maps each URL to a controller |
+| `controllers/` | Request logic: accounts, passwords, subscriptions, reminder workflow |
+| `models/` | Mongoose schemas for users and subscriptions |
+| `middlewares/` | Sign-in check, Arcjet protection, error replies |
+| `utils/` | Renewal dates, reminder scheduling, email templates |
+| `config/` | Environment variables and the Arcjet, Brevo and QStash clients |
+| `database/` | MongoDB connection |
+| `public/` | The frontend |
+| `scripts/test-email.js` | Sends one test reminder |
+
+## Run it locally
+
+You need Node.js (the live site runs version 24) and a MongoDB replica set. Atlas is one by default; sign-up uses a transaction, which a standalone MongoDB does not support.
+
+1. Download the code and install the packages:
+
+   ```bash
+   git clone https://github.com/sanjana-ramesh13/SubTrack.git
+   cd SubTrack
+   npm install
+   ```
+
+2. Create `.env.development.local` in the project folder with the variables below. Use a separate test database, not the live one.
+3. Start the server with `npm run dev`, then open `http://localhost:<PORT>`.
+
+### Environment variables
+
+The server reads `.env.<NODE_ENV>.local`, or `.env.development.local` when `NODE_ENV` is not set. On Render, set the values on the Environment page instead. Never commit env files.
+
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | Port to listen on; 3000 if not set |
+| `NODE_ENV` | `development` locally, `production` on the live site |
+| `SERVER_URL` | Public address of this server, used for reminder callbacks and password reset links |
+| `DB_URI` | MongoDB connection string |
+| `JWT_SECRET` | Secret that signs sign-in tokens |
+| `JWT_EXPIRES_IN` | How long a sign-in lasts, for example `1d` |
+| `ARCJET_KEY` | Arcjet site key |
+| `ARCJET_ENV` | Set to `development` on a local machine only |
+| `QSTASH_URL` | QStash address |
+| `QSTASH_TOKEN` | Allows the server to start reminder runs |
+| `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | Prove that a callback really comes from QStash |
+| `BREVO_API_KEY` | Brevo API key |
+| `EMAIL_FROM` | Sender address, verified in Brevo |
+
+### Test reminders and email
+
+The hosted QStash cannot reach `localhost`. Run `npx @upstash/qstash-cli dev` and copy the URL, token and signing keys it prints into the local env file.
+
+To send one sample reminder, run `node scripts/test-email.js you@example.com`. Before committing backend changes, run `npx eslint` on the changed files.
+
+## API
+
+All paths start with `/api/v1`, and requests and replies are JSON. Endpoints marked "Yes" need the header `Authorization: Bearer <token>`, with the token returned by sign-up or sign-in.
+
+| Endpoint | Sign-in needed | What it does |
+| --- | --- | --- |
+| `GET /health` | No | 200 when the database is connected, otherwise 503 |
+| `POST /auth/signup` | No | Creates an account from `name`, `email`, `password`; returns `user` and `token` |
+| `POST /auth/signin` | No | Checks `email` and `password`; returns `user` and `token` |
+| `POST /auth/signout` | No | Confirms sign-out; the browser deletes its token |
+| `POST /auth/forgot-password` | No | Emails a reset link; the reply is the same whether or not the account exists |
+| `POST /auth/reset-password` | No | Sets a new `password` using the `token` from the link |
+| `GET /users/:id` | Yes | Returns your own profile |
+| `GET /subscriptions/users/:id` | Yes | Lists your own subscriptions |
+| `POST /subscriptions` | Yes | Creates a subscription and schedules its reminders |
+| `PUT /subscriptions/:id` | Yes | Changes the fields sent; reschedules reminders if needed |
+| `PUT /subscriptions/:id/cancel` | Yes | Sets the status to `cancelled` |
+| `DELETE /subscriptions/:id` | Yes | Deletes the subscription |
+| `POST /workflows/subscriptions/reminders` | QStash only | Runs the reminder workflow |
+
+Example body for `POST /subscriptions`:
+
+```json
+{
+  "name": "Netflix",
+  "price": 649,
+  "currency": "INR",
+  "frequency": "monthly",
+  "category": "entertainment",
+  "paymentMethod": "UPI",
+  "startDate": "2026-12-20",
+  "renewalDate": "2027-01-20"
+}
+```
+
+If `remindersScheduled` is `false` in the reply, the subscription was still saved, so do not send it again.
+
+Allowed values:
+
+- `currency`: `INR` (default), `USD`, `EUR`, `GBP`
+- `frequency`: `daily`, `weekly`, `monthly`, `yearly`
+- `category`: `entertainment`, `productivity`, `education`, `health`, `other`
+- `status`: `active` (default), `cancelled`, `expired`
+
+Failed requests return `"success": false` with the reason in `error` or `message`.
+
+## Reminders and renewals
+
+Each active subscription has one reminder run in QStash. It sends up to four emails, then moves the renewal date forward and starts the next run.
+
+```mermaid
+flowchart TD
+    start["Run starts"] --> sleep["Sleep until the next reminder"]
+    sleep --> check{"Unchanged?"}
+    check -- no --> stop["Stop"]
+    check -- yes --> email["Send email through Brevo"]
+    email -- more reminders left --> sleep
+    email -- after the last one --> over["Wait until the renewal day is over"]
+    over --> renew["Move the date to the next period"]
+    renew --> fresh["Start a new run"]
+    fresh --> sleep
+```
+
+- "Unchanged" means still active, with the same renewal date and run ID. Cancelling, deleting, re-dating or reactivating a subscription stops its old run.
+- Dates are stored as midnight UTC.
+- QStash's free plan allows waits of up to 7 days, so longer ones are split into parts of at most 6 days.
+- A subscription billed on the 31st renews on 28 February, then returns to 31 March.
+- In production, the server repairs passed dates and missing reminders when it starts and when a user opens their list.
+
+## Deployment
+
+Pushing to `main` redeploys the site on Render, which runs `npm install` and then `npm run start`. Set `NODE_ENV` to `production` and `SERVER_URL` to the site's public address, and leave out `ARCJET_ENV`.
+
+After a deploy, `/api/v1/health` should report `"database":"connected"`.
+
+## Troubleshooting
+
+| Problem | Likely cause and fix |
+| --- | --- |
+| A password reset link does not open | It was requested from a local copy, so it points to `localhost`. Request it from the live site. |
+| Reminders could not be scheduled | `SERVER_URL` or a QStash value is missing or wrong. Once fixed, the live site schedules them by itself. |
+| No emails arrive | Check the spam folder, then the server log for `Brevo API error`. Brevo may also need the server's IP address authorised. |
+| The health check returns 503 | Just after a deploy, wait a few seconds. Otherwise check `DB_URI` and Atlas network access. |
+| "Too many requests" | The rate limit was reached. Wait 10 seconds. |
