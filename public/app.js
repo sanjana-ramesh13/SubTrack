@@ -561,7 +561,11 @@ function formDialog() {
             const res = await api('/subscriptions', { method: 'POST', body: payload });
             state.subs.push(res.data);
             dialog.close(); render();
-            toast(`${res.data.name} added. Reminder emails are scheduled.`);
+            if (res.remindersScheduled === false) {
+              toast(`${res.data.name} was saved, but its reminder emails could not be scheduled. Don't add it again.`, 'warn');
+            } else {
+              toast(`${res.data.name} added. Reminder emails are scheduled.`);
+            }
           } catch (err) {
             if (err.sessionEnded || !(err.status >= 500)) throw err;
             // The server may have saved the subscription before failing to schedule reminders.

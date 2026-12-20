@@ -5,13 +5,21 @@ export const createSubscription = async (req, res, next) => {
     try {
         const subscription = await Subscription.create({ ...req.body, user: req.user._id });
 
-        const workflowRunId = await scheduleReminders(subscription.id, subscription.id);
+        // The subscription is already saved, so a scheduling failure must not look like a failed request:
+        // the client would retry and create a duplicate.
+        let workflowRunId = null;
+        try {
+            workflowRunId = await scheduleReminders(subscription.id, subscription.id);
+        } catch (error) {
+            console.error('Could not schedule reminders:', error.message);
+        }
 
         res.status(201).json({
             success: true,
             message: 'Subscription created successfully',
             data: subscription,
             workflowRunId,
+            remindersScheduled: workflowRunId !== null,
         });
     } catch (error) {
         next(error);
