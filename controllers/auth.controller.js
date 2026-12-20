@@ -14,6 +14,11 @@ export const signup = async (req, res, next) => {
             error.statusCode = 400;
             throw error;
         }
+        if (typeof email !== 'string' || typeof password !== 'string') {
+            const error = new Error('Email and password must be text');
+            error.statusCode = 400;
+            throw error;
+        }
         if (password.length < 6) {
             const error = new Error('Password must be at least 6 characters long');
             error.statusCode = 400;
@@ -49,6 +54,12 @@ export const signin = async (req, res, next) => {
         const { email, password } = req.body;
         if (!email || !password) {
             const error = new Error('Email and password are required');
+            error.statusCode = 400;
+            throw error;
+        }
+
+        if (typeof email !== 'string' || typeof password !== 'string') {
+            const error = new Error('Email and password must be text');
             error.statusCode = 400;
             throw error;
         }

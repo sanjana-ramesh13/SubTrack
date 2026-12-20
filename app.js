@@ -1,4 +1,5 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PORT } from './config/env.js';
@@ -17,6 +18,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Serve the frontend before Arcjet so page assets don't use up the API rate limit.
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Health check for Render, before Arcjet so it is never rate limited.
+app.get('/api/v1/health', (req, res) => {
+  const healthy = mongoose.connection.readyState === mongoose.ConnectionStates.connected;
+  res.status(healthy ? 200 : 503).json({ success: healthy, database: healthy ? 'connected' : 'disconnected' });
+});
+
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(express.json());

@@ -239,8 +239,7 @@ function authView(mode) {
         loadSubs();
       } catch (err) {
         let msg = err.message;
-        if (!signup && err.status === 404) msg = 'No account exists for that email. Check the address or create an account.';
-        if (!signup && err.status === 401) msg = 'That password is wrong. Try again.';
+        if (!signup && err.status === 401) msg = 'That email or password is wrong. Try again.';
         if (signup && /already exists/i.test(msg)) msg = 'An account with that email already exists. Sign in instead.';
         error.textContent = msg;
         error.hidden = false;
