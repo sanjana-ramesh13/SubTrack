@@ -17,8 +17,7 @@
     "express": "~4.16.1",
     "jsonwebtoken": "^9.0.3",
     "mongodb": "^7.10.1",
-    "mongoose": "^9.13.6",
-    "nodemailer": "^10.6.7"
+    "mongoose": "^9.13.6"
   },
   "devDependencies": {
     "@eslint-react/eslint-plugin": "^5.30.9",
