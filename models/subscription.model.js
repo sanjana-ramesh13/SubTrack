@@ -62,6 +62,10 @@ const subscriptionSchema = new mongoose.Schema(
 		reminderRun: {
 			type: String,
 		},
+		// The server that run was scheduled on. Missing means scheduling has not succeeded yet.
+		reminderHost: {
+			type: String,
+		},
 		user: {
 			type: mongoose.Schema.Types.ObjectId,
 			ref: 'User',

@@ -14,7 +14,7 @@ const NAV_ICONS = { overview: 'overview', subscriptions: 'list', calendar: 'cale
 /* ---------- data ---------- */
 
 const activeSubs = () => state.subs.filter((s) => s.status === 'active');
-const overdueSubs = () => activeSubs().filter((s) => daysUntil(s.renewalDate) < 0);
+const overdueSubs = () => activeSubs().filter((s) => daysUntil(s.renewalDate) < -1); // the server moves dates on after a day
 const byRenewal = (a, b) => utcDay(a.renewalDate) - utcDay(b.renewalDate);
 
 function sumByCurrency(pairs) {
@@ -97,7 +97,7 @@ async function deleteSub(sub) {
 }
 
 const scheduleMessage = (text, name) => (res) => (res.remindersRescheduled === false
-  ? [`${name} was saved, but its reminders could not be scheduled.`, 'warn'] : [text(res.data)]);
+  ? [`${name} was saved, but its reminders could not be scheduled yet. SubTrack will try again.`, 'warn'] : [text(res.data)]);
 
 function followingRenewal(sub) {
   return nextRenewal(utcDay(sub.renewalDate), sub.frequency, todayDay() + MS_DAY);

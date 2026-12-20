@@ -11,6 +11,7 @@ import cookieParser from 'cookie-parser';
 import errorMiddleware from './middlewares/error.middleware.js';
 import arcjetMiddleware from './middlewares/arcjet.middleware.js';
 import workflowRouter from './routes/workflow.routes.js';
+import { catchUp } from './utils/renewals.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -45,6 +46,7 @@ const port = PORT || 3000;
 app.listen(port, async () => {
   console.log(`Server running at http://localhost:${port}`);
   await connectToDatabase();
+  await catchUp().catch((error) => console.error('Could not catch up renewals:', error.message));
 });
 
 export default app;

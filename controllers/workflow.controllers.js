@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import dayjs from 'dayjs';
 import Subscription from '../models/subscription.model.js';
 import { serve } from '@upstash/workflow/express';
 import { sendReminderEmail } from '../utils/send-template.js';
-import { SERVER_URL } from '../config/env.js';
+import { DAY, renew } from '../utils/renewals.js';
+import { REMINDER_HOST, scheduleReminders } from '../utils/schedule-reminders.js';
 
 const REMINDERS = [7, 5, 2, 1];
 // QStash's free plan allows sleeps of up to 7 days, so longer waits are split into shorter ones.
@@ -22,11 +24,6 @@ export const sendReminders = serve(async (context) => {
     let wakeTime = startedAt;
 
     const renewalDate = dayjs(subscription.renewalDate);
-    if (renewalDate.isBefore(startedAt)) {
-        console.log(`Renewal date has passed for subscription ${subscriptionId}, stopping workflow`);
-        return;
-    }
-
     for (const daysBefore of REMINDERS) {
         const reminderDate = renewalDate.subtract(daysBefore, 'day');
 
@@ -47,7 +44,25 @@ export const sendReminders = serve(async (context) => {
             await triggerReminder(context, `${daysBefore}-day`, subscription);
         }
     }
-}, { baseUrl: SERVER_URL && new URL(SERVER_URL).origin });
+
+    // Once the renewal day is over, move on to the next period with a fresh run.
+    const renewalOver = renewalDate.add(DAY, 'millisecond');
+    if (renewalOver.isAfter(startedAt)) {
+        await context.sleepUntil('renewal-over', renewalOver.toDate());
+    }
+    const nextRun = await context.run('get-next-run', async () => randomUUID());
+    const renewed = await context.run('renew', async () => {
+        const latest = await Subscription.findOne({ _id: subscriptionId, reminderRun, renewalDate: subscription.renewalDate });
+        if (latest && await renew(latest, nextRun)) return true;
+        // If this step is being retried, its first attempt may already have moved the date.
+        return Boolean(await Subscription.exists({ _id: subscriptionId, reminderRun: nextRun }));
+    });
+    if (renewed) {
+        await context.run('start-next-run', async () => {
+            await scheduleReminders({ id: subscriptionId, reminderRun: nextRun });
+        });
+    }
+}, { baseUrl: REMINDER_HOST });
 
 const fetchSubscription = async (context, subscriptionId) => {
     return context.run('get-subscription', async () => {

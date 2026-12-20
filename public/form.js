@@ -52,6 +52,7 @@ export function createForm({ render, reload, endSession }) {
     if (status.value !== 'active') lines.push('No reminder emails while this is not active.');
     else if (renewal.value) {
       const dates = reminderDates(parseIso(renewal.value)).map(fmtDate);
+      lines.push(`After ${fmtDate(parseIso(renewal.value))} it moves to the next date by itself.`);
       lines.push(dates.length ? `Reminder ${dates.length === 1 ? 'email' : 'emails'} on ${listText(dates)}.` : 'This renewal is too close for a reminder email.');
     }
     summary.replaceChildren(icon('mail'), h('div', null, lines.map((l) => h('p', null, l))));
@@ -97,11 +98,11 @@ export function createForm({ render, reload, endSession }) {
             && (editing.status !== 'active' || payload.renewalDate !== toIso(utcDay(editing.renewalDate)));
           const res = await api(`/subscriptions/${editing._id}`, { method: 'PUT', body: payload });
           state.subs = state.subs.map((s) => (s._id === editing._id ? res.data : s));
-          if (needsReminders && res.remindersRescheduled === false) done(`${res.data.name} was saved, but its reminders could not be scheduled.`, 'warn');
+          if (needsReminders && res.remindersRescheduled === false) done(`${res.data.name} was saved, but its reminders could not be scheduled yet. SubTrack will try again.`, 'warn');
           else done(`${res.data.name} updated.`);
         } else {
           const before = new Set(state.subs.map((s) => s._id));
-          const notScheduled = (n) => `${n} was saved, but its reminder emails could not be scheduled. Don't add it again.`;
+          const notScheduled = (n) => `${n} was saved, but its reminders could not be scheduled yet. SubTrack will try again, so don't add it twice.`;
           try {
             const res = await api('/subscriptions', { method: 'POST', body: payload });
             state.subs = [...state.subs, res.data];

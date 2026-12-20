@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import Subscription from '../models/subscription.model.js';
 import { scheduleReminders } from '../utils/schedule-reminders.js';
+import { catchUp } from '../utils/renewals.js';
 
 export const createSubscription = async (req, res, next) => {
     try {
-        const subscription = await Subscription.create({ ...req.body, user: req.user._id, reminderRun: randomUUID() });
+        const subscription = await Subscription.create({ ...req.body, user: req.user._id, reminderRun: randomUUID(), reminderHost: undefined });
 
         // The subscription is already saved, so a scheduling failure must not look like a failed request:
         // the client would retry and create a duplicate.
@@ -35,6 +36,8 @@ export const getSubscriptions = async (req, res, next) => {
             throw error;
         }
 
+        // A failed repair must not stop anyone from seeing their subscriptions.
+        await catchUp({ user: req.user._id }).catch((error) => console.error('Could not catch up renewals:', error.message));
         const subscriptions = await Subscription.find({ user: req.params.id });
         res.status(200).json({ success: true, data: subscriptions });
     } catch (error) {
@@ -73,7 +76,7 @@ export const updateSubscription = async (req, res, next) => {
         // reminderRun makes any older run stop itself, so reminders are never sent twice.
         const needsReminders = subscription.status === 'active'
             && (!wasActive || subscription.renewalDate?.getTime() !== oldRenewal);
-        if (needsReminders) subscription.reminderRun = randomUUID();
+        if (needsReminders) subscription.set({ reminderRun: randomUUID(), reminderHost: undefined });
         await subscription.save();
 
         let remindersRescheduled = false;
