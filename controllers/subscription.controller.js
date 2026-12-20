@@ -15,7 +15,7 @@ export const createSubscription = async (req, res, next) => {
                 'content-type': 'application/json',
             },
             workflowRunId: subscription.id,
-            retries: 0,
+            retries: 3,
         });
 
         res.status(201).json({
@@ -82,7 +82,7 @@ export const updateSubscription = async (req, res, next) => {
                     body: { subscriptionId: subscription.id },
                     headers: { 'content-type': 'application/json' },
                     workflowRunId: `${subscription.id}-${Date.now()}`,
-                    retries: 0,
+                    retries: 3,
                 });
                 remindersRescheduled = true;
             } catch (error) {
