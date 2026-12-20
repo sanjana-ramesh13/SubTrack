@@ -11,8 +11,13 @@ const authorize = async (req, res, next) => {
         if (!token) return res.status(401).json({ success: false, message: 'Unauthorized access' });
 
         const decoded = jwt.verify(token, JWT_SECRET);
-        const user = await User.findById(decoded.userId).select('-password');
+        const user = await User.findById(decoded.userId).select('-password +passwordChangedAt');
         if (!user) return res.status(401).json({ success: false, message: 'Unauthorized access' });
+
+        // A password change signs out every session that started before it. JWT times are whole seconds.
+        if (user.passwordChangedAt && decoded.iat < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+            return res.status(401).json({ success: false, message: 'Unauthorized access' });
+        }
 
         req.user = user;
         next();

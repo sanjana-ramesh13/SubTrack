@@ -91,3 +91,17 @@ export const emailTemplates = [
     generateBody: (data) => generateEmailTemplate({ ...data, daysLeft: 1 }),
   },
 ];
+
+export const passwordResetEmail = ({ link, minutes }) => ({
+  subject: 'Reset your SubTrack password',
+  html: `
+<div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; font-size: 16px; line-height: 1.6; color: #333; max-width: 560px; margin: 0 auto; padding: 32px 24px;">
+    <p style="font-size: 24px; font-weight: 700; margin: 0 0 24px;">SubTrack</p>
+    <p>Someone asked to reset the password for your SubTrack account. If that was you, choose a new one here:</p>
+    <p style="margin: 28px 0;"><a href="${link}" style="display: inline-block; padding: 12px 24px; border-radius: 8px; background-color: #4f5ff0; color: #ffffff; font-weight: 600; text-decoration: none;">Choose a new password</a></p>
+    <p>The link works once and expires in ${minutes} minutes.</p>
+    <p>If you did not ask for this, ignore this email. Your password stays the same.</p>
+    <p style="font-size: 14px; color: #666; word-break: break-all;">Button not working? Copy this address into your browser:<br>${link}</p>
+</div>
+`,
+});

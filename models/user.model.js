@@ -18,7 +18,12 @@ password: {
     required: [true, 'user password is required'],
     minlength: [6, 'user password must be at least 6 characters long'],
     maxlength: [100, 'user password must be at most 100 characters long'], 
-}
+},
+// Password reset. select: false keeps these out of every normal query and response.
+resetTokenHash: { type: String, select: false, index: { sparse: true } },
+resetTokenExpires: { type: Date, select: false },
+resetRequestedAt: { type: Date, select: false },
+passwordChangedAt: { type: Date, select: false },
 
 }, { timestamps: true });
 const User = mongoose.model('User', userSchema);
