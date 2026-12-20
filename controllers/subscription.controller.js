@@ -1,15 +1,16 @@
+import { randomUUID } from 'node:crypto';
 import Subscription from '../models/subscription.model.js';
 import { scheduleReminders } from '../utils/schedule-reminders.js';
 
 export const createSubscription = async (req, res, next) => {
     try {
-        const subscription = await Subscription.create({ ...req.body, user: req.user._id });
+        const subscription = await Subscription.create({ ...req.body, user: req.user._id, reminderRun: randomUUID() });
 
         // The subscription is already saved, so a scheduling failure must not look like a failed request:
         // the client would retry and create a duplicate.
         let workflowRunId = null;
         try {
-            workflowRunId = await scheduleReminders(subscription.id, subscription.id);
+            workflowRunId = await scheduleReminders(subscription);
         } catch (error) {
             console.error('Could not schedule reminders:', error.message);
         }
@@ -62,18 +63,23 @@ export const updateSubscription = async (req, res, next) => {
     try {
         const subscription = await findOwnedSubscription(req);
         const oldRenewal = subscription.renewalDate.getTime();
+        const wasActive = subscription.status === 'active';
 
         for (const field of EDITABLE_FIELDS) {
             if (req.body[field] !== undefined) subscription.set(field, req.body[field]);
         }
+
+        // A new renewal date or a reactivated subscription needs a fresh workflow run. Changing
+        // reminderRun makes any older run stop itself, so reminders are never sent twice.
+        const needsReminders = subscription.status === 'active'
+            && (!wasActive || subscription.renewalDate?.getTime() !== oldRenewal);
+        if (needsReminders) subscription.reminderRun = randomUUID();
         await subscription.save();
 
-        // Reminders were scheduled for the old renewal date. The old workflow run stops itself
-        // when it sees the date changed, so start a fresh run for the new date.
         let remindersRescheduled = false;
-        if (subscription.status === 'active' && subscription.renewalDate.getTime() !== oldRenewal) {
+        if (needsReminders) {
             try {
-                await scheduleReminders(subscription.id, `${subscription.id}-${Date.now()}`);
+                await scheduleReminders(subscription);
                 remindersRescheduled = true;
             } catch (error) {
                 console.error('Could not reschedule reminders:', error.message);

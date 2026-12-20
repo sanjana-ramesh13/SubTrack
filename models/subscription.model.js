@@ -58,6 +58,10 @@ const subscriptionSchema = new mongoose.Schema(
 				message: 'Subscription renewal date cannot be before the start date',
 			},
 		},
+		// Identifies the current reminder workflow run. Older runs see a different value and stop.
+		reminderRun: {
+			type: String,
+		},
 		user: {
 			type: mongoose.Schema.Types.ObjectId,
 			ref: 'User',

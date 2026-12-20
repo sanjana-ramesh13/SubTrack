@@ -549,8 +549,8 @@ function formDialog() {
           const res = await api(`/subscriptions/${editing._id}`, { method: 'PUT', body: payload });
           state.subs = state.subs.map((s) => (s._id === editing._id ? res.data : s));
           dialog.close(); render();
-          if (renewalChanged && res.data.status === 'active' && res.remindersRescheduled === false) {
-            toast(`${res.data.name} was saved, but its reminders could not be rescheduled for the new date.`, 'warn');
+          if ((renewalChanged || editing.status !== 'active') && res.data.status === 'active' && res.remindersRescheduled === false) {
+            toast(`${res.data.name} was saved, but its reminders could not be scheduled.`, 'warn');
           } else {
             toast(`${res.data.name} updated.`);
           }

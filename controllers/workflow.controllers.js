@@ -9,7 +9,7 @@ const REMINDERS = [7, 5, 2, 1];
 const MAX_SLEEP_DAYS = 6;
 
 export const sendReminders = serve(async (context) => {
-    const { subscriptionId } = context.requestPayload;
+    const { subscriptionId, reminderRun } = context.requestPayload;
     const subscription = await fetchSubscription(context, subscriptionId);
 
     if (!subscription || subscription.status !== 'active') {
@@ -34,12 +34,12 @@ export const sendReminders = serve(async (context) => {
             await sleepUntilReminder(context, `${daysBefore}-day`, wakeTime, reminderDate);
             wakeTime = reminderDate;
 
-            // The subscription may have been cancelled, deleted or re-dated while this run was asleep.
+            // The subscription may have been cancelled, deleted, re-dated or given a newer run while this run was asleep.
             const current = await context.run(`recheck-${daysBefore}-day`, async () => {
-                const latest = await Subscription.findById(subscriptionId).select('status renewalDate');
-                return latest ? { status: latest.status, renewalDate: latest.renewalDate } : null;
+                const latest = await Subscription.findById(subscriptionId).select('status renewalDate reminderRun');
+                return latest ? { status: latest.status, renewalDate: latest.renewalDate, reminderRun: latest.reminderRun } : null;
             });
-            if (!current || current.status !== 'active' || dayjs(current.renewalDate).valueOf() !== renewalDate.valueOf()) {
+            if (!current || current.status !== 'active' || current.reminderRun !== reminderRun || dayjs(current.renewalDate).valueOf() !== renewalDate.valueOf()) {
                 console.log(`Subscription ${subscriptionId} was changed or removed, stopping workflow`);
                 return;
             }
