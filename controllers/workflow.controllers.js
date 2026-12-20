@@ -2,6 +2,7 @@ import dayjs from 'dayjs';
 import Subscription from '../models/subscription.model.js';
 import { serve } from '@upstash/workflow/express';
 import { sendReminderEmail } from '../utils/send-template.js';
+import { SERVER_URL } from '../config/env.js';
 
 const REMINDERS = [7, 5, 2, 1];
 // QStash's free plan allows sleeps of up to 7 days, so longer waits are split into shorter ones.
@@ -46,7 +47,7 @@ export const sendReminders = serve(async (context) => {
             await triggerReminder(context, `${daysBefore}-day`, subscription);
         }
     }
-});
+}, { baseUrl: SERVER_URL && new URL(SERVER_URL).origin });
 
 const fetchSubscription = async (context, subscriptionId) => {
     return context.run('get-subscription', async () => {

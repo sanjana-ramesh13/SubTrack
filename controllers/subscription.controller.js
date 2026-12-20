@@ -1,22 +1,11 @@
 import Subscription from '../models/subscription.model.js';
-import { client as workflowClient } from '../config/upstash.js';
+import { scheduleReminders } from '../utils/schedule-reminders.js';
 
 export const createSubscription = async (req, res, next) => {
     try {
         const subscription = await Subscription.create({ ...req.body, user: req.user._id });
 
-        const baseUrl = `${req.protocol}://${req.get('host')}`;
-        const { workflowRunId } = await workflowClient.trigger({
-            url: `${baseUrl}/api/v1/workflows/subscriptions/reminders`,
-            body: {
-                subscriptionId: subscription.id,
-            },
-            headers: {
-                'content-type': 'application/json',
-            },
-            workflowRunId: subscription.id,
-            retries: 3,
-        });
+        const workflowRunId = await scheduleReminders(subscription.id, subscription.id);
 
         res.status(201).json({
             success: true,
@@ -76,14 +65,7 @@ export const updateSubscription = async (req, res, next) => {
         let remindersRescheduled = false;
         if (subscription.status === 'active' && subscription.renewalDate.getTime() !== oldRenewal) {
             try {
-                const baseUrl = `${req.protocol}://${req.get('host')}`;
-                await workflowClient.trigger({
-                    url: `${baseUrl}/api/v1/workflows/subscriptions/reminders`,
-                    body: { subscriptionId: subscription.id },
-                    headers: { 'content-type': 'application/json' },
-                    workflowRunId: `${subscription.id}-${Date.now()}`,
-                    retries: 3,
-                });
+                await scheduleReminders(subscription.id, `${subscription.id}-${Date.now()}`);
                 remindersRescheduled = true;
             } catch (error) {
                 console.error('Could not reschedule reminders:', error.message);
