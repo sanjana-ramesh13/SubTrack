@@ -2,7 +2,7 @@ import { emailTemplates } from './email-template.js'
 import dayjs from 'dayjs'
 import { sendMail } from '../config/nodemailer.js'
 
-export const sendReminderEmail = async ({ to, type, subscription }) => {
+export const sendReminderEmail = async ({ to, type, subscription, tip = null }) => {
   if(!to || !type) throw new Error('Missing required parameters');
 
   const template = emailTemplates.find((t) => t.label === type);
@@ -16,6 +16,7 @@ export const sendReminderEmail = async ({ to, type, subscription }) => {
     planName: subscription.name,
     price: `${subscription.currency} ${subscription.price} (${subscription.frequency})`,
     paymentMethod: subscription.paymentMethod,
+    tip,
   }
 
   const message = template.generateBody(mailInfo);

@@ -5,6 +5,9 @@ import { serve } from '@upstash/workflow/express';
 import { sendReminderEmail } from '../utils/send-template.js';
 import { DAY, renew } from '../utils/renewals.js';
 import { REMINDER_HOST, scheduleReminders } from '../utils/schedule-reminders.js';
+import User from '../models/user.model.js';
+import { sendMail } from '../config/nodemailer.js';
+import { monthlySummary, reminderTipFor } from '../utils/ai-emails.js';
 
 const REMINDERS = [7, 5, 2, 1];
 // QStash's free plan allows sleeps of up to 7 days, so longer waits are split into shorter ones.
@@ -82,10 +85,40 @@ const sleepUntilReminder = async (context, label, from, date) => {
 
 const triggerReminder = async (context, label, subscription) => {
     return context.run(`trigger-${label}-reminder`, async () => {
+        // The AI tip is made inside this step, not in a step of its own: runs that are already asleep replay their
+        // steps in order, and a new step name would no longer match theirs.
+        const tip = label === '7-day' ? await reminderTipFor(subscription) : null;
         await sendReminderEmail({
             to: subscription.user.email,
             type: `${label.replace('-day', '')} days before reminder`.replace('1 days', '1 days'),
             subscription,
+            tip,
         });
     });
 };
+
+// Started by a QStash schedule on the 1st of each month (scripts/create-monthly-schedule.js).
+export const sendMonthlySummaries = serve(async (context) => {
+    const month = await context.run('get-month', async () => new Date().toISOString().slice(0, 7));
+    const userIds = await context.run('list-users', async () => {
+        const users = await User.find({ 'aiPrefs.monthlySummary': true, summarySentFor: { $ne: month } }).select('_id');
+        return users.map((u) => u._id.toString());
+    });
+
+    for (const userId of userIds) {
+        await context.run(`summary-${userId}`, async () => {
+            // One user's failure is logged and skipped, so it can't hold up or repeat everyone else's email.
+            try {
+                const user = await User.findById(userId).select('name email aiPrefs summarySentFor');
+                if (!user?.aiPrefs?.monthlySummary || user.summarySentFor === month) return 'skipped';
+                const email = await monthlySummary(user, month);
+                if (email) await sendMail({ to: user.email, subject: email.subject, html: email.html });
+                await User.updateOne({ _id: userId }, { summarySentFor: month });
+                return email ? 'sent' : 'nothing to report';
+            } catch (error) {
+                console.error(`Monthly summary for user ${userId} failed:`, error.message);
+                return 'failed';
+            }
+        });
+    }
+}, { baseUrl: REMINDER_HOST });
