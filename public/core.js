@@ -16,7 +16,7 @@ export const labelOf = (list, value) => list.find(([k]) => k === value)?.[1] ?? 
 
 export const state = {
   token: null, user: null, subs: [], loaded: false, slow: false, loadError: null, flash: null, flashKind: '',
-  query: '', status: 'active', category: 'all', sort: 'renewal', currency: null, month: 0,
+  query: '', status: 'active', category: 'all', sort: 'renewal', currency: null, month: 0, insights: null, chat: [], aiSettings: null,
 };
 
 /* ---------- DOM (text is always inserted as text, never HTML) ---------- */
@@ -50,6 +50,7 @@ const ICONS = {
   right: '<path d="m10 6 6 6-6 6"/>',
   alert: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5M12 16h.01"/>',
   download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+  spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
 };
 
@@ -74,7 +75,7 @@ export function saveSession() {
 export function clearSession() {
   Object.assign(state, {
     token: null, user: null, subs: [], loaded: false, slow: false, loadError: null,
-    query: '', status: 'active', category: 'all', sort: 'renewal', currency: null, month: 0,
+    query: '', status: 'active', category: 'all', sort: 'renewal', currency: null, month: 0, insights: null, chat: [], aiSettings: null,
   });
   try { localStorage.removeItem(SESSION_KEY); } catch { /* storage unavailable */ }
 }

@@ -9,6 +9,8 @@
   },
   "dependencies": {
     "@arcjet/node": "^1.17.0",
+    "@google/genai": "^3.12.0",
+    "@upstash/qstash": "^2.13.0",
     "@upstash/workflow": "^1.6.0",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "~1.4.4",

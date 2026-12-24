@@ -7,9 +7,10 @@ import {
 } from './core.js';
 import { createForm } from './form.js';
 import { landingView } from './landing.js';
+import { assistantView } from './assistant.js';
 
-const PAGES = { overview: 'Overview', subscriptions: 'Subscriptions', calendar: 'Calendar' };
-const NAV_ICONS = { overview: 'overview', subscriptions: 'list', calendar: 'calendar' };
+const PAGES = { overview: 'Overview', subscriptions: 'Subscriptions', calendar: 'Calendar', assistant: 'Assistant' };
+const NAV_ICONS = { overview: 'overview', subscriptions: 'list', calendar: 'calendar', assistant: 'spark' };
 
 /* ---------- data ---------- */
 
@@ -40,6 +41,7 @@ async function fetchSubs() {
   state.loaded = true;
   state.loadError = null;
   state.intro = true;
+  state.insights = null; // insights describe the old list
 }
 
 let loading = false;
@@ -72,9 +74,11 @@ async function change(sub, request, message) {
     render();
     const [text, kind] = message(res);
     toast(text, kind);
+    return true;
   } catch (e) {
-    if (e.sessionEnded) return endSession(e.message);
-    toast(e.message, 'err');
+    if (e.sessionEnded) endSession(e.message);
+    else toast(e.message, 'err');
+    return false;
   }
 }
 
@@ -83,8 +87,8 @@ async function cancelSub(sub) {
     title: `Cancel ${sub.name}?`,
     message: 'SubTrack stops its reminders and moves it to your cancelled list. This does not cancel it with the provider, so do that with them separately.',
     confirmText: 'Cancel subscription',
-  }))) return;
-  await change(sub, () => api(`/subscriptions/${sub._id}/cancel`, { method: 'PUT' }), () => [`${sub.name} cancelled. Cancel it with them too and you cut ${money(monthlyCost(sub) * 12, sub.currency, { round: true })} a year.`]);
+  }))) return false;
+  return change(sub, () => api(`/subscriptions/${sub._id}/cancel`, { method: 'PUT' }), () => [`${sub.name} cancelled. Cancel it with them too and you cut ${money(monthlyCost(sub) * 12, sub.currency, { round: true })} a year.`]);
 }
 
 async function deleteSub(sub) {
@@ -92,8 +96,8 @@ async function deleteSub(sub) {
     title: `Delete ${sub.name}?`,
     message: 'This removes it from SubTrack for good. To only stop the reminders, cancel it instead so you keep the history.',
     confirmText: 'Delete', danger: true,
-  }))) return;
-  await change(sub, () => api(`/subscriptions/${sub._id}`, { method: 'DELETE' }).then(() => null), () => [`${sub.name} deleted.`]);
+  }))) return false;
+  return change(sub, () => api(`/subscriptions/${sub._id}`, { method: 'DELETE' }).then(() => null), () => [`${sub.name} deleted.`]);
 }
 
 const scheduleMessage = (text, name) => (res) => (res.remindersRescheduled === false
@@ -112,6 +116,12 @@ const reactivateSub = (sub) => change(sub,
     method: 'PUT', body: { status: 'active', ...(daysUntil(sub.renewalDate) <= 0 ? { renewalDate: toIso(followingRenewal(sub)) } : {}) },
   }),
   scheduleMessage((s) => `${s.name} is active again. It renews on ${fmtDate(utcDay(s.renewalDate))}.`, sub.name));
+
+const updateSub = (sub, changes) => change(sub,
+  () => api(`/subscriptions/${sub._id}`, { method: 'PUT', body: changes }),
+  scheduleMessage((s) => `${s.name} updated.`, sub.name));
+
+const SUB_ACTIONS = { cancel: cancelSub, delete: deleteSub, reactivate: reactivateSub, update: updateSub };
 
 function signOut() {
   api('/auth/signout', { method: 'POST', auth: false }).catch(() => {});
@@ -498,7 +508,7 @@ function skeleton() {
 function pageBody(page) {
   if (!state.loaded) return skeleton();
   if (state.loadError) return [pageHead(PAGES[page]), emptyState('Your subscriptions did not load', state.loadError, h('button', { class: 'btn', type: 'button', onclick: loadSubs }, 'Try again'))];
-  return { overview: overviewView, subscriptions: subscriptionsView, calendar: calendarView }[page]();
+  return { overview: overviewView, subscriptions: subscriptionsView, calendar: calendarView, assistant: () => assistantView({ pageHead, endSession, render, actions: SUB_ACTIONS }) }[page]();
 }
 
 function appView(page) {

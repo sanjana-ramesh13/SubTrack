@@ -11,10 +11,28 @@ const PRESETS = [
   ['Amazon Prime', 'entertainment'], ['iCloud+', 'productivity'], ['Notion', 'productivity'], ['Gym', 'health'],
 ];
 
+// Known names fill the category without asking the AI. Lower-case keys.
+const KNOWN = Object.fromEntries([
+  ...PRESETS.map(([n, c]) => [n.toLowerCase(), [c]]),
+  ...[['hotstar', 'entertainment'], ['disney+ hotstar', 'entertainment'], ['jiocinema', 'entertainment'], ['jiohotstar', 'entertainment'],
+    ['zee5', 'entertainment'], ['sonyliv', 'entertainment'], ['apple music', 'entertainment'], ['apple tv+', 'entertainment'],
+    ['jiosaavn', 'entertainment'], ['gaana', 'entertainment'], ['youtube music', 'entertainment'], ['xbox game pass', 'entertainment'],
+    ['playstation plus', 'entertainment'], ['audible', 'entertainment'], ['kindle unlimited', 'entertainment'],
+    ['chatgpt', 'productivity'], ['chatgpt plus', 'productivity'], ['claude', 'productivity'], ['gemini', 'productivity'],
+    ['google one', 'productivity'], ['microsoft 365', 'productivity'], ['canva', 'productivity'], ['dropbox', 'productivity'],
+    ['github', 'productivity'], ['adobe', 'productivity'], ['figma', 'productivity'],
+    ['duolingo', 'education'], ['coursera', 'education'], ['udemy', 'education'], ['skillshare', 'education'], ['linkedin premium', 'education'],
+    ['cult.fit', 'health'], ['cultfit', 'health'], ['headspace', 'health'], ['calm', 'health'], ['healthifyme', 'health'],
+    ['swiggy one', 'other'], ['zomato gold', 'other'], ['flipkart plus', 'other'], ['blinkit', 'other']].map(([n, c]) => [n, [c]]),
+]);
+const suggested = new Map(); // name -> { category, frequency }, for this page visit
+
 export function createForm({ render, reload, endSession }) {
   let editing = null;
   let renewalTouched = false;
   let dirty = false;
+  let categoryTouched = false;
+  let frequencyTouched = false;
 
   const title = h('h2', { id: 'form-title' });
   const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
@@ -32,8 +50,84 @@ export function createForm({ render, reload, endSession }) {
   const summary = h('div', { class: 'form-summary', 'aria-live': 'polite' });
   const presets = h('div', { class: 'presets', role: 'group', 'aria-label': 'Quick start' },
     PRESETS.map(([label, cat]) => h('button', {
-      type: 'button', class: 'chip', onclick: () => { name.value = label; category.value = cat; dirty = true; price.focus(); },
+      type: 'button', class: 'chip', onclick: () => { name.value = label; category.value = cat; categoryTouched = true; catHint.hidden = true; dirty = true; price.focus(); },
     }, label)));
+  const catHint = h('p', { class: 'hint', hidden: true }, "Suggested. Change it if it's wrong.");
+  const categoryField = field('Category', category);
+  categoryField.append(catHint);
+
+  /* ---------- quick add: the AI fills the form from a sentence ---------- */
+
+  const quickText = h('textarea', { id: 'f-quick', rows: '2', maxlength: '300', placeholder: 'Netflix 649 monthly on UPI since 3 March' });
+  const quickButton = h('button', { class: 'btn ghost', type: 'button', onclick: () => quickFill() }, icon('spark'), 'Fill in');
+  const quickStatus = h('p', { class: 'hint', 'aria-live': 'polite' });
+  const quick = h('div', { class: 'quick-add' },
+    h('label', { for: 'f-quick' }, 'Describe it in your own words'),
+    h('div', { class: 'quick-row' }, quickText, quickButton),
+    quickStatus);
+  quickText.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); quickFill(); } });
+
+  const mark = (el) => el.classList.add('ai-filled');
+  const clearMarks = () => dialog.querySelectorAll('.ai-filled').forEach((el) => el.classList.remove('ai-filled'));
+
+  async function quickFill() {
+    const text = quickText.value.trim();
+    if (!text || quickButton.disabled) return;
+    quickButton.disabled = true;
+    quickStatus.textContent = 'Reading…';
+    try {
+      const { data } = await api('/ai/parse', { method: 'POST', body: { text, mode: 'full' } });
+      const f = data.fields;
+      clearMarks();
+      const set = (el, value) => { if (value !== undefined) { el.value = value; mark(el); } };
+      set(name, f.name);
+      set(price, f.price);
+      set(currency, f.currency);
+      set(frequency, f.frequency);
+      set(category, f.category);
+      set(payment, f.paymentMethod);
+      set(start, f.startDate);
+      if (f.category) { categoryTouched = true; catHint.hidden = true; }
+      if (f.frequency) frequencyTouched = true;
+      if (f.startDate || f.frequency) { renewalTouched = false; recompute(); }
+      dirty = true;
+      summarise();
+      const count = Object.keys(f).length;
+      if (!count) { quickStatus.textContent = "Couldn't find any details in that. Try naming the service and its price."; return; }
+      quickStatus.textContent = `Filled in ${count} ${count === 1 ? 'field' : 'fields'}. Check them, then add.`;
+      const first = { name, price, paymentMethod: payment, startDate: start }[data.missing[0]];
+      (first || submit).focus();
+    } catch (e) {
+      if (e.sessionEnded) { dialog.close(); return endSession(e.message); }
+      quickStatus.textContent = e.message;
+    } finally {
+      quickButton.disabled = false;
+    }
+  }
+
+  /* ---------- auto category when leaving the name field ---------- */
+
+  const applySuggestion = (forName, s) => {
+    if (editing || name.value.trim().toLowerCase() !== forName) return;
+    if (!categoryTouched && s.category) { category.value = s.category; catHint.hidden = false; }
+    if (!frequencyTouched && s.frequency && s.frequency !== frequency.value) { frequency.value = s.frequency; recompute(); }
+    summarise();
+  };
+
+  name.addEventListener('change', async () => {
+    const key = name.value.trim().toLowerCase();
+    if (editing || categoryTouched || key.length < 3) return;
+    if (KNOWN[key]) return applySuggestion(key, { category: KNOWN[key][0] });
+    if (suggested.has(key)) return applySuggestion(key, suggested.get(key));
+    try {
+      const { data } = await api('/ai/parse', { method: 'POST', body: { text: name.value.trim(), mode: 'name' } });
+      suggested.set(key, data.fields);
+      applySuggestion(key, data.fields);
+    } catch (e) {
+      if (e.sessionEnded) { dialog.close(); endSession(e.message); }
+      // Otherwise stay quiet: the user can still pick a category.
+    }
+  });
   const dialog = h('dialog', { class: 'drawer', 'aria-labelledby': 'form-title' });
 
   const recompute = () => {
@@ -68,7 +162,10 @@ export function createForm({ render, reload, endSession }) {
   const form = h('form', {
     oninput: (e) => {
       dirty = true;
+      e.target.classList?.remove('ai-filled');
       if (e.target === renewal) renewalTouched = true;
+      if (e.target === category) { categoryTouched = true; catHint.hidden = true; }
+      if (e.target === frequency) frequencyTouched = true;
       if (e.target === start || e.target === frequency) recompute();
       summarise();
     },
@@ -129,10 +226,11 @@ export function createForm({ render, reload, endSession }) {
   },
   h('header', null, title, h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onclick: close }, icon('close'))),
   h('div', { class: 'drawer-body' },
+    quick,
     presets,
     field('Name', name),
     h('div', { class: 'grid2 money' }, field('Price', price), field('Currency', currency)),
-    h('div', { class: 'grid2' }, field('Billed', frequency), field('Category', category)),
+    h('div', { class: 'grid2' }, field('Billed', frequency), categoryField),
     field('Paid with', payment),
     h('datalist', { id: 'payment-list' }, PAYMENTS.map((p) => h('option', { value: p }))),
     h('div', { class: 'grid2' }, field('Started on', start), field('Next renewal', renewal)),
@@ -151,8 +249,13 @@ export function createForm({ render, reload, endSession }) {
     error.hidden = true;
     dirty = false;
     renewalTouched = !!sub;
-    statusField.hidden = presets.hidden = false;
-    if (sub) presets.hidden = true; else statusField.hidden = true;
+    statusField.hidden = presets.hidden = quick.hidden = false;
+    if (sub) presets.hidden = quick.hidden = true; else statusField.hidden = true;
+    categoryTouched = frequencyTouched = !!sub;
+    catHint.hidden = true;
+    quickText.value = '';
+    quickStatus.textContent = '';
+    clearMarks();
     title.textContent = sub ? `Edit ${sub.name}` : 'Add a subscription';
     submit.textContent = sub ? 'Save changes' : 'Add subscription';
     start.max = toIso(todayDay());

@@ -11,6 +11,11 @@ SubTrack records your subscriptions and emails you 7, 5, 2 and 1 days before eac
 - See subscriptions in an overview, a list and a calendar
 - Get reminder emails before each renewal
 - Renewal dates move to the next period by themselves the day after a renewal
+- Ask an AI assistant (Google Gemini) for spending insights, or ask questions about your subscriptions
+- Add a subscription by describing it in a sentence, in English or Hindi; the form fills itself and suggests a category
+- The assistant answers in the language you write in; insights follow your browser's language
+- Ask the assistant to change, cancel, reactivate or delete a subscription; nothing changes until you confirm
+- Opt in to an AI tip in the 7-day reminder email and to a monthly summary email on the 1st
 
 ## Architecture
 
@@ -23,17 +28,18 @@ flowchart LR
     server <--> mongo["MongoDB Atlas<br/>Users, subscriptions"]
     server <--> qstash["Upstash QStash<br/>Wakes the reminders"]
     server --> brevo["Brevo<br/>Delivers the emails"]
+    server --> gemini["Google Gemini<br/>Answers the assistant"]
 ```
 
 | Folder or file | What it holds |
 | --- | --- |
 | `app.js` | Starts the server and connects the middleware and routes |
 | `routes/` | Maps each URL to a controller |
-| `controllers/` | Request logic: accounts, passwords, subscriptions, reminder workflow |
+| `controllers/` | Request logic: accounts, passwords, subscriptions, reminder workflow, AI assistant |
 | `models/` | Mongoose schemas for users and subscriptions |
 | `middlewares/` | Sign-in check, Arcjet protection, error replies |
-| `utils/` | Renewal dates, reminder scheduling, email templates |
-| `config/` | Environment variables and the Arcjet, Brevo and QStash clients |
+| `utils/` | Renewal dates, reminder scheduling, email templates, the data the assistant sees |
+| `config/` | Environment variables and the Arcjet, Brevo, QStash and Gemini clients |
 | `database/` | MongoDB connection |
 | `public/` | The frontend |
 | `scripts/test-email.js` | Sends one test reminder |
@@ -72,12 +78,30 @@ The server reads `.env.<NODE_ENV>.local`, or `.env.development.local` when `NODE
 | `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | Prove that a callback really comes from QStash |
 | `BREVO_API_KEY` | Brevo API key |
 | `EMAIL_FROM` | Sender address, verified in Brevo |
+| `GEMINI_API_KEY` | Google Gemini API key, from Google AI Studio (Get API key). Without it the app runs but the assistant is off |
+| `AI_MODEL` | Gemini model for the assistant; `gemini-helium` if not set |
+
+### The AI assistant
+
+The Assistant page sends the signed-in user's subscriptions (names, prices, currencies, categories, statuses and dates) to Google Gemini; it never sends email addresses, names or payment methods. Quick add sends the sentence you type, and auto category sends the name of a service it does not already know. The server works out the totals itself, so the assistant does not do the arithmetic. Each user can make 30 assistant requests a day, shared by insights, chat, quick add and auto category.
+
+The two AI email features are off for every user until they turn them on under Emails on the Assistant page. The server works out every amount and date in those emails; Gemini only writes the wording, and if it fails the email goes out with plain text instead.
+
+On Gemini's free tier, Google may use what is sent to improve its products, and the request limits are low. A paid key removes both; no code change is needed.
+
+### Monthly summary schedule
+
+The monthly summary runs at 09:00 IST on the 1st of each month, started by a QStash schedule. After deploying, create it once with the production env (running it again updates the same schedule):
+
+```bash
+NODE_ENV=production node scripts/create-monthly-schedule.js
+```
 
 ### Test reminders and email
 
 The hosted QStash cannot reach `localhost`. Run `npx @upstash/qstash-cli dev` and copy the URL, token and signing keys it prints into the local env file.
 
-To send one sample reminder, run `node scripts/test-email.js you@example.com`. Before committing backend changes, run `npx eslint` on the changed files.
+To send one sample reminder, run `node scripts/test-email.js you@example.com`. To send a sample reminder with an AI tip and a sample monthly summary, run `node scripts/test-ai-emails.js you@example.com` (add a language code such as `hi` to try another language). Before committing backend changes, run `npx eslint` on the changed files.
 
 ## API
 

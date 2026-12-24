@@ -347,19 +347,66 @@ dialog h2 { font-size: 20px; }
 
 /* ---------- smaller screens ---------- */
 
+/* ---------- assistant ---------- */
+
+.assistant { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.ai-insights { display: grid; gap: 14px; }
+.ai-body { display: grid; gap: 12px; }
+.ai-body h3 { margin-top: 6px; font-size: 15px; font-weight: 600; }
+.ai-totals li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.ai-totals li:last-child { border: 0; }
+.ai-list { display: grid; gap: 10px; }
+.ai-list li { display: grid; gap: 2px; padding: 12px 14px; border-radius: 8px; background: var(--raised); }
+.ai-save { font-weight: 400; color: var(--ok); }
+.ai-error { color: var(--late); }
+.ai-chat { display: grid; gap: 14px; }
+.ai-log { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
+.ai-log:empty { display: none; }
+.ai-msg { max-width: 85%; padding: 10px 14px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-msg.user { align-self: flex-end; background: var(--blue); color: #fff; border-bottom-right-radius: 4px; }
+.ai-msg.model { align-self: flex-start; background: var(--raised); border-bottom-left-radius: 4px; }
+.ai-msg.pending { color: var(--ink-2); }
+.ai-msg.error { color: var(--late); }
+.ai-msg.user.error { color: #fff; opacity: .6; }
+.ai-starters { display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-ask { display: flex; gap: 8px; align-items: flex-end; }
+.ai-ask textarea { flex: 1; min-height: 42px; padding: 9px 12px; resize: vertical; background: var(--field); border: 1px solid var(--line-strong); border-radius: 8px; color: inherit; font: inherit; }
+.ai-ask textarea:focus-visible { outline-offset: 0; border-color: var(--focus); }
+.ai-column { display: grid; gap: 20px; }
+.ai-emails { display: grid; gap: 12px; }
+.switch-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.switch-row input { width: 18px; height: 18px; min-height: 0; margin-top: 3px; flex: none; accent-color: var(--blue); }
+.switch-row span { display: grid; gap: 2px; }
+.ai-action-item { align-self: flex-start; max-width: 85%; }
+.ai-action { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); }
+.ai-action.done { gap: 2px; opacity: .8; }
+.ai-action-title { font-weight: 600; }
+.ai-changes { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 14px; }
+.ai-changes dt { color: var(--ink-2); }
+.ai-changes dd { margin: 0; overflow-wrap: anywhere; }
+.ai-action-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.quick-add { display: grid; gap: 6px; padding: 14px; border: 1px dashed var(--line-strong); border-radius: 10px; }
+.quick-add label { font-size: 14px; font-weight: 500; }
+.quick-row { display: flex; gap: 8px; align-items: flex-end; }
+.quick-row textarea { flex: 1; min-height: 42px; padding: 9px 12px; resize: vertical; background: var(--field); border: 1px solid var(--line-strong); border-radius: 8px; color: inherit; font: inherit; }
+.quick-row textarea:focus-visible { outline-offset: 0; border-color: var(--focus); }
+.quick-add .hint:empty { display: none; }
+.ai-filled { border-color: var(--ok) !important; box-shadow: 0 0 0 1px var(--ok); }
+
 @media (max-width: 1080px) {
+  .assistant { grid-template-columns: minmax(0, 1fr); }
   .overview { grid-template-columns: minmax(0, 1fr); }
   .upcoming { grid-row: auto; }
 }
 
 @media (max-width: 820px) {
-  input, select { font-size: 16px; }
+  input, select, textarea { font-size: 16px; }
   .auth { grid-template-columns: minmax(0, 1fr); }
   .auth-side { display: none; }
   .frame { display: block; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   .side { position: static; height: auto; flex-direction: row; align-items: center; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--line); }
   .side .wordmark { padding: 0; }
-  .side nav { position: fixed; inset: auto 0 0; z-index: 20; grid-template-columns: repeat(3, 1fr); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: var(--side); border-top: 1px solid var(--line); }
+  .side nav { position: fixed; inset: auto 0 0; z-index: 20; grid-template-columns: repeat(4, 1fr); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: var(--side); border-top: 1px solid var(--line); }
   .side nav a { flex-direction: column; gap: 2px; padding: 6px; font-size: 13px; }
   .side nav a[aria-current] { background: none; color: var(--link); }
   .me { margin: 0 0 0 auto; padding: 0; border: 0; }

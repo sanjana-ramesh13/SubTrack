@@ -1,7 +1,8 @@
 import aj from '../config/arcjet.js';
 
 const arcjetMiddleware = async (req, res, next) => {
-    if (req.path === '/api/v1/workflows/subscriptions/reminders') {
+    // QStash calls these; serve() checks its signature instead.
+    if (req.path === '/api/v1/workflows/subscriptions/reminders' || req.path === '/api/v1/workflows/monthly-summary') {
         return next();
     }
 

@@ -1,5 +1,9 @@
 import mongoose from 'mongoose';
 
+export const CURRENCIES = ['USD', 'EUR', 'GBP', 'INR'];
+export const FREQUENCIES = ['daily', 'weekly', 'monthly', 'yearly'];
+export const CATEGORIES = ['entertainment', 'productivity', 'education', 'health', 'other'];
+
 const subscriptionSchema = new mongoose.Schema(
 	{
 		name: {
@@ -16,17 +20,17 @@ const subscriptionSchema = new mongoose.Schema(
 		},
 		currency: {
 			type: String,
-			enum: ['USD', 'EUR', 'GBP', 'INR'],
+			enum: CURRENCIES,
 			default: 'INR',
 		},
 		frequency: {
 			type: String,
-			enum: ['daily', 'weekly', 'monthly', 'yearly'],
+			enum: FREQUENCIES,
 			required: [true, 'subscription frequency is required'],
 		},
 		category: {
 			type: String,
-			enum: ['entertainment', 'productivity', 'education', 'health', 'other'],
+			enum: CATEGORIES,
 			required: [true, 'subscription category is required'],
 		},
 		paymentMethod: {
