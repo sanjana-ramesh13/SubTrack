@@ -43,6 +43,8 @@ flowchart LR
 | `database/` | MongoDB connection |
 | `public/` | The frontend |
 | `scripts/test-email.js` | Sends one test reminder |
+| `scripts/test-ai-emails.js` | Sends a test reminder with an AI tip and a test monthly summary |
+| `scripts/create-monthly-schedule.js` | Creates the QStash schedule for the monthly summary |
 
 ## Run it locally
 
@@ -57,7 +59,8 @@ You need Node.js (the live site runs version 24) and a MongoDB replica set. Atla
    ```
 
 2. Create `.env.development.local` in the project folder with the variables below. Use a separate test database, not the live one.
-3. Start the server with `npm run dev`, then open `http://localhost:<PORT>`.
+3. In a second terminal, start the local QStash server with `npx @upstash/qstash-cli dev` and keep it running. Without it, new subscriptions save but their reminders cannot be scheduled (see [Test reminders and email](#test-reminders-and-email)).
+4. Start the server with `npm run dev`, then open `http://localhost:<PORT>`.
 
 ### Environment variables
 
@@ -79,7 +82,7 @@ The server reads `.env.<NODE_ENV>.local`, or `.env.development.local` when `NODE
 | `BREVO_API_KEY` | Brevo API key |
 | `EMAIL_FROM` | Sender address, verified in Brevo |
 | `GEMINI_API_KEY` | Google Gemini API key, from Google AI Studio (Get API key). Without it the app runs but the assistant is off |
-| `AI_MODEL` | Gemini model for the assistant; `gemini-helium` if not set |
+| `AI_MODEL` | Gemini model for the assistant; `gemini-helium` if not set. On the free tier, set it to `gemini-3.5-flash-lite`: `gemini-helium` allows only 20 requests a day for the whole app |
 
 ### The AI assistant
 
@@ -121,7 +124,13 @@ All paths start with `/api/v1`, and requests and replies are JSON. Endpoints mar
 | `PUT /subscriptions/:id` | Yes | Changes the fields sent; reschedules reminders if needed |
 | `PUT /subscriptions/:id/cancel` | Yes | Sets the status to `cancelled` |
 | `DELETE /subscriptions/:id` | Yes | Deletes the subscription |
+| `POST /ai/insights` | Yes | Spending summary, overlaps and ways to save; body may send `language` |
+| `POST /ai/chat` | Yes | Answers `messages` (`role` `user` or `model`, `content`); may return a proposed `action` that the app saves only after the user confirms |
+| `POST /ai/parse` | Yes | Reads subscription details from `text`; `mode` `full` (quick add) or `name` (category only). Saves nothing |
+| `GET /ai/settings` | Yes | Your AI email switches: `reminderTips`, `monthlySummary` |
+| `PUT /ai/settings` | Yes | Turns the AI email switches on or off |
 | `POST /workflows/subscriptions/reminders` | QStash only | Runs the reminder workflow |
+| `POST /workflows/monthly-summary` | QStash only | Sends the monthly summaries |
 
 Example body for `POST /subscriptions`:
 
@@ -137,6 +146,8 @@ Example body for `POST /subscriptions`:
   "renewalDate": "2027-01-20"
 }
 ```
+
+The `/ai` endpoints share a limit of 30 requests per user per day.
 
 If `remindersScheduled` is `false` in the reply, the subscription was still saved, so do not send it again.
 
@@ -174,7 +185,7 @@ flowchart TD
 
 ## Deployment
 
-Pushing to `main` redeploys the site on Render, which runs `npm install` and then `npm run start`. Set `NODE_ENV` to `production` and `SERVER_URL` to the site's public address, and leave out `ARCJET_ENV`.
+Pushing to `main` redeploys the site on Render, which runs `npm install` and then `npm run start`. Set `NODE_ENV` to `production` and `SERVER_URL` to the site's public address, and leave out `ARCJET_ENV`. For the assistant, also set `GEMINI_API_KEY`, and on the free tier `AI_MODEL=gemini-3.5-flash-lite`. After the first deploy with the assistant, run `NODE_ENV=production node scripts/create-monthly-schedule.js` once (see [Monthly summary schedule](#monthly-summary-schedule)).
 
 After a deploy, `/api/v1/health` should report `"database":"connected"`.
 
@@ -187,3 +198,7 @@ After a deploy, `/api/v1/health` should report `"database":"connected"`.
 | No emails arrive | Check the spam folder, then the server log for `Brevo API error`. Brevo may also need the server's IP address authorised. |
 | The health check returns 503 | Just after a deploy, wait a few seconds. Otherwise check `DB_URI` and Atlas network access. |
 | "Too many requests" | The rate limit was reached. Wait 10 seconds. |
+| Local log: `POST http://127.0.0.1:8080/... ECONNREFUSED` | The local QStash server is not running. Start `npx @upstash/qstash-cli dev`, then delete and add the subscription again, or change its renewal date: locally nothing reschedules it by itself. |
+| "The assistant is busy right now" | Gemini's free daily limit is used up for the whole app (the server log shows `Gemini request failed: 429`). Wait until it resets, or set `AI_MODEL=gemini-3.5-flash-lite`, which has a higher free limit. |
+| "The assistant is not set up on this server" | `GEMINI_API_KEY` is missing. |
+| "You have used today's assistant requests" | That user reached the limit of 30 AI requests a day. |
